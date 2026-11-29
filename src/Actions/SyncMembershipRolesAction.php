@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace AIArmada\Membership\Services;
+namespace AIArmada\Membership\Actions;
 
 use AIArmada\Authz\Features\Authorization\Api\RoleAdministrationApi;
 use AIArmada\Authz\Features\Authorization\Api\RoleRecord;
@@ -32,8 +32,13 @@ use Spatie\Permission\PermissionRegistrar;
  * membership-owned assignment; independent grants must use a different role
  * name. Other team assignments are preserved.
  */
-final class MembershipRoleSyncService
+final readonly class SyncMembershipRolesAction
 {
+    public function __construct(
+        private RoleAdministrationApi $administration,
+        private PermissionRegistrar $registrar,
+    ) {}
+
     /**
      * @param  class-string<Model>|null  $subjectClass
      */
@@ -46,11 +51,10 @@ final class MembershipRoleSyncService
     ): RoleRecord {
         $name = $role->spatieRoleName();
         $guard = $guardName ?? (string) config('auth.defaults.guard', 'web');
-        $administration = app(RoleAdministrationApi::class);
         $permissionNames = $role->permissions();
 
         if ($permissionNames === ['*']) {
-            $permissionNames = $administration->permissionNames($guard);
+            $permissionNames = $this->administration->permissionNames($guard);
         } else {
             $prefix = $this->resolvePermissionPrefix($subjectClass);
 
@@ -59,7 +63,7 @@ final class MembershipRoleSyncService
             }
         }
 
-        return $administration->ensureRole($name, $guard, $teamId, $permissionNames, $prune);
+        return $this->administration->ensureRole($name, $guard, $teamId, $permissionNames, $prune);
     }
 
     public function syncAll(bool $prune = false): int
@@ -71,7 +75,7 @@ final class MembershipRoleSyncService
             $count++;
         }
 
-        app(PermissionRegistrar::class)->forgetCachedPermissions();
+        $this->registrar->forgetCachedPermissions();
 
         return $count;
     }
@@ -81,19 +85,19 @@ final class MembershipRoleSyncService
         $this->inSubjectTeam($subject, function (int | string | null $teamId) use ($role, $subject, $user): void {
             $spatieRole = $this->ensureExists(
                 role: $role,
-                teamId: $teamId,
+                teamId: $teamId === null ? null : (string) $teamId,
                 subjectClass: $subject::class,
                 guardName: Guard::getDefaultName($user),
             );
 
-            app(RoleAdministrationApi::class)->assignRole($this->reference($user), $spatieRole->id);
+            $this->administration->assignRole($this->reference($user), $spatieRole->id);
         });
     }
 
     public function revokeFromUser(Model $subject, Model $user, MemberRole $role): void
     {
         $this->inSubjectTeam($subject, function () use ($role, $user): void {
-            app(RoleAdministrationApi::class)->revokeRole($this->reference($user), $role->spatieRoleName());
+            $this->administration->revokeRole($this->reference($user), $role->spatieRoleName());
         });
     }
 

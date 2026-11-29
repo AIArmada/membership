@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace AIArmada\Membership\Channels;
+namespace AIArmada\Membership\Support;
 
 use AIArmada\Membership\Contracts\InvitationChannel;
 use AIArmada\Membership\Contracts\InvitationRecipientVerifier;
@@ -22,12 +22,6 @@ final class InvitationChannelManager
      */
     private array $verifiers = [];
 
-    public function __construct()
-    {
-        $this->registerChannel(new EmailInvitationChannel);
-        $this->registerVerifier(new EmailInvitationRecipientVerifier);
-    }
-
     public function registerChannel(InvitationChannel $channel): static
     {
         $this->channels[$channel->channel()] = $channel;
@@ -44,7 +38,7 @@ final class InvitationChannelManager
 
     public function defaultChannelName(): string
     {
-        return (string) config('membership.invitations.default_channel', EmailInvitationChannel::CHANNEL);
+        return (string) config('membership.invitations.default_channel', 'email');
     }
 
     public function channel(string $name): InvitationChannel
